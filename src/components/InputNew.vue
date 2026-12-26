@@ -1,19 +1,24 @@
-<script setup>
-import { ref, defineProps } from "vue";
-const props = defineProps(["onNewItem"]);
-const text = ref("");
-const emits = defineEmits(["onNewItem"]);
+<script setup lang="ts">
+import { ref } from "vue";
 
-function handleKeyDown(evt) {
-    if (evt.key === "Enter") {
-        emits("onNewItem", text);
-        text.value = "";
-    }
+defineProps<{ label: string }>();
+const emit = defineEmits<{ "new-item": [title: string] }>();
+const text = ref("");
+
+function handleEnter(evt: KeyboardEvent) {
+    // Con un IME, Enter confirma la composición, no el item.
+    if (evt.isComposing) return;
+
+    const title = text.value.trim();
+    if (!title) return;
+
+    emit("new-item", title);
+    text.value = "";
 }
 </script>
 
 <template>
-    <input v-model="text" @keydown="handleKeyDown" />{{ text }}
+    <input v-model="text" :aria-label="label" @keydown.enter="handleEnter" />
 </template>
 
 <style scoped>
