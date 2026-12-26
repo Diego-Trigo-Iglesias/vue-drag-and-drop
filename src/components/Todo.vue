@@ -1,9 +1,20 @@
-<script setup>
-import { ref, reactive } from "vue";
+<script setup lang="ts">
+import { reactive, ref } from "vue";
 import InputNew from "./InputNew.vue";
 
-const count = ref(0);
-let boards = reactive([
+interface Item {
+    id: string;
+    title: string;
+}
+
+interface Board {
+    id: string;
+    name: string;
+    items: Item[];
+}
+
+const newBoardName = ref("");
+const boards = reactive<Board[]>([
     {
         id: crypto.randomUUID(),
         name: "board-1",
@@ -15,52 +26,70 @@ let boards = reactive([
         items: [{ id: crypto.randomUUID(), title: "Hola a todos 2" }],
     },
 ]);
-function startDrag(evt, boardId, itemId) {
-    evt.dataTransfer.dropEffect = "move";
+
+function moveItem(itemId: string, from: Board | undefined, to: Board) {
+    if (!from || from === to) return;
+
+    const index = from.items.findIndex((item) => item.id === itemId);
+    if (index === -1) return;
+
+    to.items.push(...from.items.splice(index, 1));
+}
+
+function startDrag(evt: DragEvent, boardId: string, itemId: string) {
+    if (!evt.dataTransfer) return;
     evt.dataTransfer.effectAllowed = "move";
     evt.dataTransfer.setData("item", JSON.stringify({ boardId, itemId }));
 }
-function onDrop(evt, dest) {
-    const { boardId, itemId } = JSON.parse(evt.dataTransfer.getData("item"));
-    const board = boards.find((board) => board.id === boardId);
-    const item = board.items.find((item) => item.id === itemId);
-    board.items = board.items.filter((i) => i.id !== item.id);
-    dest.items.push({ ...item });
+
+function onDrop(evt: DragEvent, dest: Board) {
+    // Vacío si lo que se suelta no es un item (un archivo, texto, un enlace...).
+    const data = evt.dataTransfer?.getData("item");
+    if (!data) return;
+
+    const { boardId, itemId } = JSON.parse(data);
+    moveItem(itemId, boards.find((board) => board.id === boardId), dest);
 }
 
-function handleNewItem(text, board) {
-    board.items.push({ id: crypto.randomUUID(), title: text.value });
+function handleNewItem(title: string, board: Board) {
+    board.items.push({ id: crypto.randomUUID(), title });
 }
 
 function createNewBoard() {
-    const name = prompt("Name of board");
-    if (name) {
-        const board = {
-            id: crypto.randomUUID(),
-            name: name,
-            items: [],
-        };
+    const name = newBoardName.value.trim();
+    if (!name) return;
 
-        boards.push(board);
-    }
+    boards.push({ id: crypto.randomUUID(), name, items: [] });
+    newBoardName.value = "";
 }
 </script>
 
 <template>
     <div>
-        <a class="create-list" href="#" @click="createNewBoard">Create list</a>
+        <form class="create-list" @submit.prevent="createNewBoard">
+            <input v-model="newBoardName" aria-label="Name of board" placeholder="Name of board" />
+            <button type="submit">Create list</button>
+        </form>
 
         <div class="boards-container">
             <div class="boards">
-                <div class="board" @drop="onDrop($event, board)" @dragover.prevent @dragenter.prevent
-                    v-for="board in boards" :key="board.id">
+                <div class="board" @drop.prevent="onDrop($event, board)" @dragover.prevent @dragenter.prevent
+                    v-for="(board, index) in boards" :key="board.id">
                     {{ board.name }}
                     <div class="input">
-                        <InputNew @on-new-item="(text) => handleNewItem(text, board)" />
+                        <InputNew :label="`New item in ${board.name}`"
+                            @new-item="(title) => handleNewItem(title, board)" />
                     </div>
                     <div class="item drag-el" draggable="true" @dragstart="startDrag($event, board.id, item.id)"
                         v-for="item in board.items" :key="item.id">
-                        {{ item.title }}
+                        <span class="title">{{ item.title }}</span>
+                        <!-- Alternativa al arrastre para teclado y pantallas táctiles. -->
+                        <button v-if="index > 0" type="button"
+                            :aria-label="`Move ${item.title} to ${boards[index - 1].name}`"
+                            @click="moveItem(item.id, board, boards[index - 1])">←</button>
+                        <button v-if="index < boards.length - 1" type="button"
+                            :aria-label="`Move ${item.title} to ${boards[index + 1].name}`"
+                            @click="moveItem(item.id, board, boards[index + 1])">→</button>
                     </div>
                 </div>
             </div>
@@ -70,27 +99,31 @@ function createNewBoard() {
 
 <style scoped>
 .create-list {
+    display: flex;
+    gap: 5px;
     margin-bottom: 5px;
-    color: black;
 }
-.boards-container{
+
+.boards-container {
     margin-top: 10px;
 }
 
-.drop-zone {
-    background-color: #eee;
-    margin-bottom: 10px;
-    padding: 10px;
-}
-
 .drag-el {
+    display: flex;
+    gap: 5px;
+    align-items: center;
     background-color: #fff;
     margin-bottom: 10px;
     padding: 5px;
 }
 
+.title {
+    flex: 1;
+}
+
 .boards {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
 }
 
